@@ -1,0 +1,2 @@
+# Agent rules
+Read PROJECT_SPEC.md and official SDK docs. Inspect installed versions and scaffold before edits. Never invent SDK APIs. Preserve generated structure. Use native auth, records, permissions and realtime where supported. No secrets in git. Implement one gate at a time, report files changed, commands run, actual test results, limitations and next step. Do not deploy or push without user approval. Do not claim verification you did not perform. Stop on undocumented SDK behavior and provide a minimal reproduction. Keep the core workflow ahead of optional AI.
