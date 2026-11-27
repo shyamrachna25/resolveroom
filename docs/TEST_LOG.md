@@ -30,7 +30,15 @@ Checks run by the agent, signed out only:
 | Browser: signed-out `/home` | Renders the sign-in prompt; no console errors |
 | Browser: signed-out `/incidents/<id>` | "Sign in to continue"; no incident data |
 
-**T12 with two signed-in accounts on production: not run by the agent.** It would mean entering account credentials on a production site, which the agent does not do. It is left for the developer to run by hand.
+**T12 with two signed-in accounts on production: not run by the agent.** It would mean entering account credentials on a production site, which the agent does not do.
+
+### T12: manual production check (performed and reported by the developer, 2026-11-27)
+
+| Level | Who | Where | Result |
+|---|---|---|---|
+| **Manual** | Developer, two accounts in separate browser sessions | https://resolveroom.app.space (release `rel_01M8FE117GZ7Y278ZEZMPAWPHV`, commit `547cbf5`) | **PASS** (reported by the developer) |
+
+The checklist run: create an incident and refresh; invite → join; members update live; a finding appears live; an assigned action item is completed and seen live; the responder sees no status or resolve controls; mitigate → resolve with a note → both rooms read-only. The developer reported that the check passed. The agent did not observe it and has no per-step evidence.
 
 ## Phase 3 (mobile, keyboard, README) — 2026-11-27
 
@@ -140,7 +148,7 @@ Accounts were selected by name: Alex Morgan (commander), Jamie Chen (responder),
 | Resolved incident frozen | ✅ | — | Unit only (no resolve UI yet) |
 | SDK `_rowId` | ✅ reproduced with SDK `canRead` | — | Reproduced |
 | SDK `UserId` resubscribe | — | ✅ reproduced: `resubscribe=false dashboardUpdated=false` | Reproduced (behaviour), cause found by reading the source |
-| T04, T05, T09, T11, T12 | — | — | Not run (later phases) |
+| T04, T05, T09, T11, T12 | — | — | Not run in Phase 1.1 (T04, T05, T09 verified in Phase 2; T12 manual on production, see above; T11 not implemented) |
 
 ## Phase 1 — 2026-11-27 (superseded by the results above)
 - tsc pass, eslint pass, vitest 39/39.

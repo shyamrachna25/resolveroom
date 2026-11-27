@@ -75,3 +75,14 @@ Developer review: _not yet reported_.
 | `README.md` (new) | Purpose, versions, features used, setup, architecture, permissions, tests, limitations | — |
 
 Developer review: _not yet reported_.
+
+## Deploy and submission prep (Claude Code, 2026-11-27)
+
+| Step | Evidence |
+|---|---|
+| Added the GitHub `origin`, pushed `main`, ran `deepspace deploy` (source latched to **GitHub**, with the developer's approval) | Deploy JSON: `ok: true`, `source.provider: github`, `dirty: false` |
+| Production checks while signed out: 401 on unauthenticated and forged actions; debug and tools routes 404 | `docs/TEST_LOG.md` |
+| T12 two-account check on production | **Performed and reported by the developer** (PASS) |
+| `README.md` live URL, `docs/SUBMISSION.md` checklist and portal writeup draft | — |
+
+Developer review: T12 production check reported as passed. Code review not reported; the writeup leaves that line for the developer to fill in.
