@@ -61,3 +61,17 @@ Developer review: _not yet reported_.
 | `docs/SDK_DISCOVERY.md` §13.6–13.7 | System-writer review; roster and refresh notes | — |
 
 Developer review: _not yet reported_.
+
+## Phase 3: mobile, keyboard, README (Claude Code, 2026-11-27)
+
+| Files changed | Why | Evidence |
+|---|---|---|
+| `src/incidents/components/styles.ts` (new) | Shared focus ring for native selects, inputs and links; `overflow-wrap:anywhere` for user text | KEYBOARD e2e |
+| `src/pages/(app)/(protected)/incidents/[incidentId].tsx` | `minmax(0,1fr)` grid and `min-w-0` (fixes the 375px sideways scroll found by the test); wrapping; focus rings; timeline `aria-live="polite"` | MOBILE e2e failed before, passes after |
+| `src/pages/(app)/home.tsx` | Title `autoFocus`; focus returns to "New incident" after Cancel; focus rings; wrapping | KEYBOARD e2e |
+| `src/incidents/components/StatusPanel.tsx` | Note `autoFocus`; focus returns to "Resolve incident" after Cancel | KEYBOARD e2e |
+| `src/incidents/components/ActionItemsPanel.tsx` | Focus rings, bigger select target, wrapping | MOBILE e2e |
+| `tests/incidents.spec.ts` | MOBILE and KEYBOARD tests | 29/29 full suite |
+| `README.md` (new) | Purpose, versions, features used, setup, architecture, permissions, tests, limitations | — |
+
+Developer review: _not yet reported_.

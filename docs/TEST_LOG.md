@@ -9,6 +9,28 @@ Levels:
 
 All runs below were executed by the Claude Code agent. None are reported as performed by the developer.
 
+## Phase 3 (mobile, keyboard, README) — 2026-11-27
+
+| Check | Command | Result |
+|---|---|---|
+| TypeScript, lint | `npx tsc --noEmit`, `npx eslint .` | Pass |
+| Unit | `npx vitest run` | 49/49 pass |
+| MOBILE + KEYBOARD, first run | `npx deepspace test run tests/incidents.spec.ts --port 5180 --grep "MOBILE\|KEYBOARD"` | **MOBILE FAILED**: the room scrolled sideways at 375px. The grid column was 535px because grid items default to `min-width: auto` and the timeline header lines did not wrap. KEYBOARD did not run. |
+| After the fix | same | **2/2 pass** |
+| Full suite | `npx deepspace test run all --port 5180` | **29/29 pass**: smoke 6, api 2, collab 3, incidents 18 |
+
+What the new tests check:
+- **MOBILE (375×812):**
+  - No sideways scroll on the dashboard or in the room (commander and responder), with 80-character unbroken words in the title, a finding and an action item.
+  - Timeline, then action items, then members, stacked in that order.
+  - Screenshots go to `test-results/mobile/` (gitignored). The agent looked at them: text wraps and badges wrap.
+- **KEYBOARD:**
+  - Create an incident with Enter and Tab only. The title field takes focus when the form opens.
+  - The severity `<select>` shows a focus ring (`box-shadow` is not `none`).
+  - The resolve form focuses the note field; Cancel returns focus to "Resolve incident"; resolving works by keyboard.
+
+Not covered: screen-reader output (the timeline is an `aria-live="polite"` region, but that is not tested with a real screen reader), real phones, and touch.
+
 ## Phase 2 — 2026-11-27
 
 ### Static and unit checks

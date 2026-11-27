@@ -519,3 +519,84 @@ test('PRIVACY: the app roster does not reveal other users to someone who shares 
   expect(text).not.toContain('Alex Morgan')
   expect(text).not.toContain('Jamie Chen')
 })
+
+/** True when neither the page nor the app's scrolling <main> scrolls sideways. */
+async function noHorizontalScroll(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const main = document.querySelector('main')
+    const doc = document.documentElement
+    return doc.scrollWidth <= window.innerWidth && (!main || main.scrollWidth <= main.clientWidth)
+  })
+}
+
+test('MOBILE: 375px phone layout stacks timeline, actions and members with no sideways scroll', async ({ users }) => {
+  const [commander, responder] = await users(ACCOUNTS)
+  for (const p of [commander.page, responder.page]) await p.setViewportSize({ width: 375, height: 812 })
+  const c = await session(commander.page)
+  // Long unbroken text is the usual cause of sideways scrolling on phones.
+  const longWord = 'resolver-' + 'x'.repeat(80)
+  const incidentId = await apiCreateIncident(commander.page, c.token, `Fictional mobile incident ${longWord}`)
+  const r = await session(responder.page)
+  const responderId = await apiJoin(commander.page, c.token, responder.page, r.token, incidentId)
+  await call(responder.page, r.token, 'add-finding', { incidentId, body: `See https://status.example.test/${longWord}`, requestId: randomUUID() })
+  await call(commander.page, c.token, 'create-action-item', { incidentId, title: `Check ${longWord}`, assigneeId: responderId, requestId: randomUUID() })
+
+  await commander.page.goto('/home')
+  await expect(commander.page.getByTestId('incident-list')).toContainText(longWord, { timeout: 15_000 })
+  expect(await noHorizontalScroll(commander.page), 'dashboard').toBe(true)
+  await commander.page.screenshot({ path: 'test-results/mobile/dashboard.png', fullPage: true })
+
+  for (const [who, page] of [['commander', commander.page], ['responder', responder.page]] as const) {
+    await page.goto(`/incidents/${incidentId}`)
+    await expect(page.getByTestId('action-items')).toContainText(longWord, { timeout: 15_000 })
+    expect(await noHorizontalScroll(page), `${who} room`).toBe(true)
+    const y = async (name: string) => (await page.getByRole('heading', { name }).boundingBox())!.y
+    const [timeline, actions, members] = [await y('Timeline'), await y(/^Action items/), await y(/^Members/)]
+    expect(timeline).toBeLessThan(actions)
+    expect(actions).toBeLessThan(members)
+    await page.screenshot({ path: `test-results/mobile/room-${who}.png`, fullPage: true })
+  }
+})
+
+test('KEYBOARD: create and resolve an incident without a mouse; focus is visible and returns after cancel', async ({ users }) => {
+  const [commander] = await users(ACCOUNTS)
+  const page = commander.page
+  await page.goto('/home')
+  const newButton = page.getByRole('button', { name: 'New incident' }).first()
+  await expect(newButton).toBeVisible({ timeout: 15_000 })
+  await newButton.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByLabel('Title')).toBeFocused() // the form takes focus when it opens
+
+  const title = `Fictional keyboard incident ${Date.now()}`
+  await page.keyboard.type(title)
+  await page.keyboard.press('Tab')
+  await expect(page.getByLabel('Description')).toBeFocused()
+  await page.keyboard.press('Tab')
+  const severity = page.getByLabel('Severity')
+  await expect(severity).toBeFocused()
+  // Native controls get a visible focus ring under keyboard focus.
+  expect(await severity.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Create incident' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('incident-title')).toHaveText(title, { timeout: 15_000 })
+
+  const resolve = page.getByRole('button', { name: 'Resolve incident' })
+  await resolve.focus()
+  await page.keyboard.press('Enter')
+  const note = page.getByLabel('Resolution note (required)')
+  await expect(note).toBeFocused()
+  await page.keyboard.press('Tab') // Confirm (disabled while empty, so skipped) → Cancel
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(resolve).toBeFocused() // focus returns to the control that opened the form
+
+  await page.keyboard.press('Enter')
+  await expect(note).toBeFocused()
+  await page.keyboard.type('Fixed by keyboard-only test (fictional)')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Confirm resolution' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('incident-status')).toHaveText('resolved', { timeout: 15_000 })
+})

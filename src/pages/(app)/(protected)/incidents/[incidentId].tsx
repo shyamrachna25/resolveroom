@@ -11,6 +11,7 @@ import { callAction, inviteLink } from '../../../../incidents/api'
 import { ActionItemsPanel } from '../../../../incidents/components/ActionItemsPanel'
 import { ConnectionBanner } from '../../../../incidents/components/ConnectionBanner'
 import { StatusPanel } from '../../../../incidents/components/StatusPanel'
+import { controlClass, focusRing, wrapAnywhere } from '../../../../incidents/components/styles'
 import { formatTime, SEVERITY_LABEL, SEVERITY_VARIANT, STATUS_VARIANT } from '../../../../incidents/format'
 import { useIncidentRoom } from '../../../../incidents/hooks'
 import { LIMITS, type TimelineEventData } from '../../../../incidents/model'
@@ -42,7 +43,7 @@ export default function IncidentRoomPage() {
             ? 'Ask the incident commander for a new invitation if you still need access.'
             : 'It does not exist, or you do not have access to it.'}
         </p>
-        <Link to="/home" className="mt-6 inline-block text-sm underline underline-offset-4">
+        <Link to="/home" className={`mt-6 inline-block text-sm underline underline-offset-4 ${focusRing}`}>
           Back to incidents
         </Link>
       </div>
@@ -56,12 +57,12 @@ export default function IncidentRoomPage() {
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
       <ConnectionBanner />
-      <Link to="/home" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
+      <Link to="/home" className={`text-sm text-muted-foreground underline-offset-4 hover:underline ${focusRing}`}>
         ← Incidents
       </Link>
 
       <header className="mt-3 mb-6 space-y-2">
-        <h1 className="text-xl font-semibold" data-testid="incident-title">
+        <h1 className={`text-xl font-semibold ${wrapAnywhere}`} data-testid="incident-title">
           {incident.title}
         </h1>
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -74,12 +75,12 @@ export default function IncidentRoomPage() {
           </span>
         </div>
         {incident.description && (
-          <p className="whitespace-pre-wrap text-sm text-muted-foreground">{incident.description}</p>
+          <p className={`whitespace-pre-wrap text-sm text-muted-foreground ${wrapAnywhere}`}>{incident.description}</p>
         )}
         {frozen && (
           <p className="rounded-md border border-border bg-card p-3 text-sm" role="status" data-testid="frozen-banner">
             Resolved {formatTime(incident.resolvedAt)} — this room is read-only.
-            {incident.resolutionNote && <span className="block whitespace-pre-wrap">Note: {incident.resolutionNote}</span>}
+            {incident.resolutionNote && <span className={`block whitespace-pre-wrap ${wrapAnywhere}`}>Note: {incident.resolutionNote}</span>}
           </p>
         )}
         {!frozen && can(me, 'status.update') && (
@@ -88,8 +89,9 @@ export default function IncidentRoomPage() {
       </header>
 
       {/* Mobile: timeline, then action items, then members (DOM order). */}
-      <div className="grid gap-6 md:grid-cols-[1fr_20rem]">
-        <section aria-labelledby="timeline-heading">
+      {/* minmax(0, …) + min-w-0: long unbroken text must wrap, not widen the column. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1fr)_20rem]">
+        <section aria-labelledby="timeline-heading" className="min-w-0">
           <h2 id="timeline-heading" className="mb-3 text-sm font-semibold">
             Timeline
           </h2>
@@ -97,16 +99,17 @@ export default function IncidentRoomPage() {
           {room.timeline.length === 0 ? (
             <p className="text-sm text-muted-foreground">No events yet.</p>
           ) : (
-            <ol className="space-y-3" data-testid="timeline">
+            // Polite live region: screen readers announce new entries from other members.
+            <ol className="space-y-3" data-testid="timeline" aria-live="polite" aria-relevant="additions">
               {room.timeline.map((e) => (
                 <li key={e.recordId} className="rounded-md border border-border bg-card p-3 text-sm">
-                  <div className="mb-1 flex flex-wrap gap-2 text-xs text-muted-foreground">
+                  <div className={`mb-1 flex flex-wrap gap-2 text-xs text-muted-foreground ${wrapAnywhere}`}>
                     <span className="font-medium text-foreground">{nameOf(e.data.authorId)}</span>
                     <span>{describeEvent(e.data, nameOf)}</span>
                     <time dateTime={e.createdAt}>{formatTime(e.createdAt)}</time>
                   </div>
                   {e.data.type === 'finding' || e.data.type === 'resolved' ? (
-                    <p className="whitespace-pre-wrap">{e.data.body}</p>
+                    <p className={`whitespace-pre-wrap ${wrapAnywhere}`}>{e.data.body}</p>
                   ) : null}
                 </li>
               ))}
@@ -114,7 +117,7 @@ export default function IncidentRoomPage() {
           )}
         </section>
 
-        <aside className="space-y-6">
+        <aside className="min-w-0 space-y-6">
           <ActionItemsPanel
             incidentId={incidentId}
             items={room.actionItems}
@@ -230,7 +233,7 @@ function MembersPanel(props: {
       <ul className="space-y-2 text-sm" data-testid="member-list">
         {props.members.map((m) => (
           <li key={m.userId} className="flex items-center justify-between gap-2">
-            <span>
+            <span className={`min-w-0 ${wrapAnywhere}`}>
               {props.nameOf(m.userId)}
               {m.userId === props.selfId && ' (you)'}
               <span className="ml-1 text-xs text-muted-foreground">{m.role}</span>
@@ -308,7 +311,7 @@ function InvitePanel({ incidentId }: { incidentId: string }) {
             readOnly
             value={link.url}
             onFocus={(e) => e.currentTarget.select()}
-            className="w-full rounded-md border border-border bg-background px-2 py-1 font-mono text-xs"
+            className={`w-full px-2 py-1 font-mono text-xs ${controlClass}`}
             data-testid="invite-link"
           />
           <div className="flex items-center gap-2">

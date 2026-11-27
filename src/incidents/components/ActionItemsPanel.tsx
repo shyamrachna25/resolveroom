@@ -10,6 +10,7 @@ import { Badge, Button, Input, Label } from '@/components/ui'
 import { callAction } from '../api'
 import { LIMITS, type ActionItemData, type MembershipData } from '../model'
 import { can, canUpdateActionItem } from '../policy'
+import { controlClass, wrapAnywhere } from './styles'
 
 interface Props {
   incidentId: string
@@ -66,7 +67,7 @@ function ActionItemRow(props: {
   return (
     <li className="space-y-1 text-sm" data-testid="action-item">
       <div className="flex items-start justify-between gap-2">
-        <span className={done ? 'text-muted-foreground line-through' : ''}>{d.title}</span>
+        <span className={`min-w-0 ${wrapAnywhere} ${done ? 'text-muted-foreground line-through' : ''}`}>{d.title}</span>
         <Badge variant={done ? 'success' : 'secondary'} data-testid="action-item-status">
           {d.status}
         </Badge>
@@ -82,7 +83,7 @@ function ActionItemRow(props: {
               value={d.assigneeId ?? ''}
               disabled={busy}
               onChange={(e) => update({ assigneeId: e.target.value || null })}
-              className="h-7 rounded-md border border-border bg-background px-1 text-xs"
+              className={`h-8 max-w-full px-1 text-xs ${controlClass}`}
             >
               <option value="">Unassigned</option>
               {members.map((m) => (
@@ -171,7 +172,7 @@ function CreateActionItemForm(props: {
           id="action-assignee"
           value={assigneeId}
           onChange={(e) => setAssigneeId(e.target.value)}
-          className="block h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
+          className={`block h-9 w-full px-2 ${controlClass}`}
         >
           <option value="">Unassigned</option>
           {assignable.map((m) => (

@@ -4,7 +4,7 @@
  * the server re-checks role, transition and frozen state on every call.
  */
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button, Label, Textarea } from '@/components/ui'
 import { callAction } from '../api'
 import { LIMITS, type IncidentStatus } from '../model'
@@ -19,6 +19,15 @@ export function StatusPanel(props: { incidentId: string; status: IncidentStatus;
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [resolving, setResolving] = useState(false)
+  // Cancelling the resolve form returns keyboard focus to the button that opened it.
+  const resolveButton = useRef<HTMLButtonElement>(null)
+  const [restoreFocus, setRestoreFocus] = useState(false)
+  useEffect(() => {
+    if (restoreFocus && !resolving) {
+      resolveButton.current?.focus()
+      setRestoreFocus(false)
+    }
+  }, [restoreFocus, resolving])
   const next = NEXT[props.status]
 
   async function changeStatus(to: IncidentStatus) {
@@ -41,7 +50,7 @@ export function StatusPanel(props: { incidentId: string; status: IncidentStatus;
           </Button>
         )}
         {props.canResolve && !resolving && (
-          <Button size="sm" onClick={() => setResolving(true)} disabled={busy}>
+          <Button ref={resolveButton} size="sm" onClick={() => setResolving(true)} disabled={busy}>
             Resolve incident
           </Button>
         )}
@@ -51,7 +60,15 @@ export function StatusPanel(props: { incidentId: string; status: IncidentStatus;
           {error}
         </p>
       )}
-      {resolving && <ResolveForm incidentId={props.incidentId} onCancel={() => setResolving(false)} />}
+      {resolving && (
+        <ResolveForm
+          incidentId={props.incidentId}
+          onCancel={() => {
+            setResolving(false)
+            setRestoreFocus(true)
+          }}
+        />
+      )}
     </section>
   )
 }
@@ -83,6 +100,7 @@ function ResolveForm({ incidentId, onCancel }: { incidentId: string; onCancel: (
         maxLength={LIMITS.bodyMax}
         rows={3}
         required
+        autoFocus
         placeholder="What fixed it, and what is still unknown?"
       />
       <p className="text-xs text-muted-foreground">Resolving makes the room read-only. This cannot be undone.</p>

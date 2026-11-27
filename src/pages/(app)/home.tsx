@@ -3,13 +3,14 @@
  * Lists only incidents where the caller has an active membership.
  */
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AuthOverlay, useAuth } from 'deepspace'
 import { Badge, Button, EmptyState, Input, Label, Textarea } from '@/components/ui'
 import { callAction, pendingInvite } from '../../incidents/api'
 import { formatTime, SEVERITY_LABEL, SEVERITY_VARIANT, STATUS_VARIANT } from '../../incidents/format'
 import { ConnectionBanner } from '../../incidents/components/ConnectionBanner'
+import { controlClass, focusRing, wrapAnywhere } from '../../incidents/components/styles'
 import { useIncident, useMyMemberships } from '../../incidents/hooks'
 import { LIMITS, SEVERITIES, type MemberRole, type Severity } from '../../incidents/model'
 
@@ -35,6 +36,15 @@ export default function HomePage() {
 function Dashboard() {
   const { status, error, memberships } = useMyMemberships()
   const [creating, setCreating] = useState(false)
+  // Keyboard users land back on "New incident" after cancelling the form.
+  const newButton = useRef<HTMLButtonElement>(null)
+  const [restoreFocus, setRestoreFocus] = useState(false)
+  useEffect(() => {
+    if (restoreFocus && !creating) {
+      newButton.current?.focus()
+      setRestoreFocus(false)
+    }
+  }, [restoreFocus, creating])
   const hasPendingInvite = pendingInvite.get() !== null
 
   return (
@@ -43,7 +53,7 @@ function Dashboard() {
       {hasPendingInvite && (
         <div className="mb-6 rounded-lg border border-border bg-card p-4 text-sm" role="status">
           You have a pending incident invitation.{' '}
-          <Link to="/invite" className="font-medium underline underline-offset-4">
+          <Link to="/invite" className={`font-medium underline underline-offset-4 ${focusRing}`}>
             Continue to join
           </Link>
         </div>
@@ -51,10 +61,21 @@ function Dashboard() {
 
       <div className="mb-6 flex items-center justify-between gap-4">
         <h1 className="text-xl font-semibold">Incidents</h1>
-        {!creating && <Button onClick={() => setCreating(true)}>New incident</Button>}
+        {!creating && (
+          <Button ref={newButton} onClick={() => setCreating(true)}>
+            New incident
+          </Button>
+        )}
       </div>
 
-      {creating && <CreateIncidentForm onCancel={() => setCreating(false)} />}
+      {creating && (
+        <CreateIncidentForm
+          onCancel={() => {
+            setCreating(false)
+            setRestoreFocus(true)
+          }}
+        />
+      )}
 
       {status === 'loading' && <p className="text-sm text-muted-foreground">Loading incidents…</p>}
       {status === 'error' && (
@@ -100,9 +121,9 @@ function IncidentRow({ incidentId, role }: { incidentId: string; role: MemberRol
     <li>
       <Link
         to={`/incidents/${d.incidentId}`}
-        className="flex flex-col gap-1 p-4 hover:bg-secondary/50 focus-visible:outline-2 sm:flex-row sm:items-center sm:justify-between"
+        className={`flex flex-col gap-1 p-4 hover:bg-secondary/50 sm:flex-row sm:items-center sm:justify-between ${focusRing}`}
       >
-        <span className="font-medium">{d.title}</span>
+        <span className={`min-w-0 font-medium ${wrapAnywhere}`}>{d.title}</span>
         <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <Badge variant={SEVERITY_VARIANT[d.severity]}>{SEVERITY_LABEL[d.severity]}</Badge>
           <Badge variant={STATUS_VARIANT[d.status]}>{d.status}</Badge>
@@ -171,6 +192,7 @@ function CreateIncidentForm({ onCancel }: { onCancel: () => void }) {
           onChange={(e) => setTitle(e.target.value)}
           maxLength={LIMITS.titleMax}
           required
+          autoFocus
           placeholder="e.g. Checkout API returning 503s (fictional)"
         />
       </div>
@@ -190,7 +212,7 @@ function CreateIncidentForm({ onCancel }: { onCancel: () => void }) {
           id="incident-severity"
           value={severity}
           onChange={(e) => setSeverity(e.target.value as Severity)}
-          className="block h-9 rounded-md border border-border bg-background px-2 text-sm"
+          className={`block h-9 px-2 ${controlClass}`}
         >
           {SEVERITIES.map((s) => (
             <option key={s} value={s}>
