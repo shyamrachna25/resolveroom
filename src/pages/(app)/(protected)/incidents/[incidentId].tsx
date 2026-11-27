@@ -6,9 +6,11 @@
 
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useAuth, useUserLookup } from 'deepspace'
 import { Badge, Button, Label, Textarea } from '@/components/ui'
 import { callAction, inviteLink } from '../../../../incidents/api'
+import { ActionItemsPanel } from '../../../../incidents/components/ActionItemsPanel'
+import { ConnectionBanner } from '../../../../incidents/components/ConnectionBanner'
+import { StatusPanel } from '../../../../incidents/components/StatusPanel'
 import { formatTime, SEVERITY_LABEL, SEVERITY_VARIANT, STATUS_VARIANT } from '../../../../incidents/format'
 import { useIncidentRoom } from '../../../../incidents/hooks'
 import { LIMITS, type TimelineEventData } from '../../../../incidents/model'
@@ -17,8 +19,7 @@ import { can, isFrozen } from '../../../../incidents/policy'
 export default function IncidentRoomPage() {
   const { incidentId = '' } = useParams()
   const room = useIncidentRoom(incidentId)
-  const { getName } = useUserLookup()
-  const nameOf = (id: string) => getName(id) ?? 'Unknown user'
+  const nameOf = room.nameOf
 
   if (room.status === 'loading') {
     return <p className="p-8 text-sm text-muted-foreground">Loading incident…</p>
@@ -54,6 +55,7 @@ export default function IncidentRoomPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
+      <ConnectionBanner />
       <Link to="/home" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
         ← Incidents
       </Link>
@@ -75,15 +77,19 @@ export default function IncidentRoomPage() {
           <p className="whitespace-pre-wrap text-sm text-muted-foreground">{incident.description}</p>
         )}
         {frozen && (
-          <p className="rounded-md border border-border bg-card p-3 text-sm" role="status">
+          <p className="rounded-md border border-border bg-card p-3 text-sm" role="status" data-testid="frozen-banner">
             Resolved {formatTime(incident.resolvedAt)} — this room is read-only.
             {incident.resolutionNote && <span className="block whitespace-pre-wrap">Note: {incident.resolutionNote}</span>}
           </p>
         )}
+        {!frozen && can(me, 'status.update') && (
+          <StatusPanel incidentId={incidentId} status={incident.status} canResolve={can(me, 'incident.resolve')} />
+        )}
       </header>
 
-      <div className="grid gap-6 md:grid-cols-[1fr_18rem]">
-        <section aria-labelledby="timeline-heading" className="order-2 md:order-1">
+      {/* Mobile: timeline, then action items, then members (DOM order). */}
+      <div className="grid gap-6 md:grid-cols-[1fr_20rem]">
+        <section aria-labelledby="timeline-heading">
           <h2 id="timeline-heading" className="mb-3 text-sm font-semibold">
             Timeline
           </h2>
@@ -108,7 +114,15 @@ export default function IncidentRoomPage() {
           )}
         </section>
 
-        <aside className="order-1 space-y-6 md:order-2">
+        <aside className="space-y-6">
+          <ActionItemsPanel
+            incidentId={incidentId}
+            items={room.actionItems}
+            me={me}
+            members={room.members.map((m) => m.data)}
+            frozen={frozen}
+            nameOf={nameOf}
+          />
           <MembersPanel
             incidentId={incidentId}
             members={room.members.map((m) => ({ userId: m.data.userId, role: m.data.role }))}

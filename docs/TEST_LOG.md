@@ -9,6 +9,45 @@ Levels:
 
 All runs below were executed by the Claude Code agent. None are reported as performed by the developer.
 
+## Phase 2 — 2026-11-27
+
+### Static and unit checks
+
+| Check | Command | Result |
+|---|---|---|
+| TypeScript | `npx tsc --noEmit` | Pass |
+| Lint | `npx eslint .` | Pass |
+| Unit | `npx vitest run` | **49/49 pass** (adds display-name tests) |
+
+### E2E runs
+
+| Run | Command | Result |
+|---|---|---|
+| 1–2 | `npx deepspace test run tests/incidents.spec.ts --port 5180` | Not run: refused with "Found another Vite dev process for this project at http://localhost:5173/" (a running `deepspace dev start`; the runner always owns its server). The developer stopped it. |
+| 3 | same | **16/16 pass** (10 earlier tests + 6 new) |
+| 4, negative control | same with `--grep PRIVACY`, `users.roster` temporarily set back to `'public-identity'` | **1 FAILED as expected**: the outsider received another user's name ("Alex Morgan") in a roster frame. The fix was restored afterwards. |
+| 5, full suite | `npx deepspace test run all --port 5180` | **27/27 pass**: smoke 6, api 2, collab 3, incidents 16 |
+
+The PRIVACY test's sanity check requires the caller's own name in the roster frames, so its "not contains" checks cannot pass vacuously.
+
+### New acceptance evidence (real runtime, E2E)
+
+| Criterion | Test | Status |
+|---|---|---|
+| T04: simultaneous findings both kept | T04 | **Verified** |
+| T05: commander assigns, assignee completes, both see it live; responder can't assign others (`forbidden`) | T05 | **Verified** |
+| Rows reach clients with `createdBy: system:resolveroom`, never a member id (system-writer contract) | T05 | **Verified** |
+| Status change is live for the responder; status controls are hidden from responders | T08/T10 | **Verified** |
+| T08: resolve in the UI with a note; repeating it is safe (one event, note unchanged) | T08/T10 | **Verified** |
+| T08: 3 concurrent resolves give exactly one winner, one event, and the stored note is the winner's | T08 concurrent | **Verified** (previously unit only) |
+| T10: resolved room readable after reload; UI read-only; server returns `frozen` for finding, status, action item and invite | T08/T10 | **Verified** (previously unit only) |
+| T09: invalid input returns `invalid_input`; offline post shows "Network error", keeps the text, and the retry posts exactly once | T09 | **Verified** |
+| Roster privacy: no other users' names reach someone who shares no incident | PRIVACY (+ negative control) | **Verified** |
+| Dashboard shows a newly joined incident without reload | dashboard test (SDK still sends no resubscribe: `resubscribe=false`) | **Verified** (workaround) |
+| Connection banner while offline | T09 records it as an annotation only | Not asserted |
+| Expired invite, partial-failure recovery | — | Still unit only |
+| Mobile layout, keyboard focus | — | Not tested |
+
 ## Phase 1.1 — 2026-11-27
 
 ### Static and unit checks (after fixes)

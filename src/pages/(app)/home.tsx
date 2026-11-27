@@ -9,8 +9,9 @@ import { AuthOverlay, useAuth } from 'deepspace'
 import { Badge, Button, EmptyState, Input, Label, Textarea } from '@/components/ui'
 import { callAction, pendingInvite } from '../../incidents/api'
 import { formatTime, SEVERITY_LABEL, SEVERITY_VARIANT, STATUS_VARIANT } from '../../incidents/format'
-import { useMyIncidents } from '../../incidents/hooks'
-import { LIMITS, SEVERITIES, type Severity } from '../../incidents/model'
+import { ConnectionBanner } from '../../incidents/components/ConnectionBanner'
+import { useIncident, useMyMemberships } from '../../incidents/hooks'
+import { LIMITS, SEVERITIES, type MemberRole, type Severity } from '../../incidents/model'
 
 export default function HomePage() {
   const { isSignedIn } = useAuth()
@@ -32,12 +33,13 @@ export default function HomePage() {
 }
 
 function Dashboard() {
-  const { status, error, incidents } = useMyIncidents()
+  const { status, error, memberships } = useMyMemberships()
   const [creating, setCreating] = useState(false)
   const hasPendingInvite = pendingInvite.get() !== null
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
+      <ConnectionBanner />
       {hasPendingInvite && (
         <div className="mb-6 rounded-lg border border-border bg-card p-4 text-sm" role="status">
           You have a pending incident invitation.{' '}
@@ -60,35 +62,73 @@ function Dashboard() {
           Could not load incidents: {error ?? 'unknown error'}
         </p>
       )}
-      {status === 'ready' && incidents.length === 0 && !creating && (
-        <EmptyState
-          title="No incidents yet"
-          description="Create an incident, or open an invitation link from your commander. Use fictional data only."
-          action={{ label: 'New incident', onClick: () => setCreating(true) }}
-        />
+      {status === 'ready' && memberships.length === 0 && !creating && (
+        <>
+          <EmptyState
+            title="No incidents yet"
+            description="Create an incident, or open an invitation link from your commander."
+            action={{ label: 'New incident', onClick: () => setCreating(true) }}
+          />
+          <SampleWalkthrough />
+        </>
       )}
 
-      {incidents.length > 0 && (
+      {memberships.length > 0 && (
         <ul className="divide-y divide-border rounded-lg border border-border bg-card" data-testid="incident-list">
-          {incidents.map((r) => (
-            <li key={r.recordId}>
-              <Link
-                to={`/incidents/${r.data.incidentId}`}
-                className="flex flex-col gap-1 p-4 hover:bg-secondary/50 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <span className="font-medium">{r.data.title}</span>
-                <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <Badge variant={SEVERITY_VARIANT[r.data.severity]}>{SEVERITY_LABEL[r.data.severity]}</Badge>
-                  <Badge variant={STATUS_VARIANT[r.data.status]}>{r.data.status}</Badge>
-                  <span>{r.role}</span>
-                  <span>Updated {formatTime(r.updatedAt)}</span>
-                </span>
-              </Link>
-            </li>
+          {memberships.map((m) => (
+            // One subscription per incident: mounting a row for a membership
+            // that just arrived runs a fresh, authorized query (see hooks.ts).
+            <IncidentRow key={m.recordId} incidentId={m.data.teamId} role={m.data.role} />
           ))}
         </ul>
       )}
     </div>
+  )
+}
+
+function IncidentRow({ incidentId, role }: { incidentId: string; role: MemberRole }) {
+  const { status, incident } = useIncident(incidentId)
+  if (!incident) {
+    return (
+      <li className="p-4 text-sm text-muted-foreground">
+        {status === 'loading' ? 'Loading…' : 'Incident unavailable'}
+      </li>
+    )
+  }
+  const d = incident.data
+  return (
+    <li>
+      <Link
+        to={`/incidents/${d.incidentId}`}
+        className="flex flex-col gap-1 p-4 hover:bg-secondary/50 focus-visible:outline-2 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <span className="font-medium">{d.title}</span>
+        <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <Badge variant={SEVERITY_VARIANT[d.severity]}>{SEVERITY_LABEL[d.severity]}</Badge>
+          <Badge variant={STATUS_VARIANT[d.status]}>{d.status}</Badge>
+          <span>{role}</span>
+          <span>Updated {formatTime(incident.updatedAt)}</span>
+        </span>
+      </Link>
+    </li>
+  )
+}
+
+/** Static guidance only: no shared writable demo data. */
+function SampleWalkthrough() {
+  return (
+    <section aria-labelledby="walkthrough-heading" className="mt-6 rounded-lg border border-border bg-card p-4 text-sm">
+      <h2 id="walkthrough-heading" className="mb-2 font-semibold">
+        Try it with a fictional outage
+      </h2>
+      <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
+        <li>Create “Checkout API returning 503s (fictional)” as SEV-2. You become the commander.</li>
+        <li>Generate an invite link and open it in a second account. They join as a responder.</li>
+        <li>Post findings from both windows. Each appears in the other without refreshing.</li>
+        <li>Create an action item, assign it to the responder and have them mark it done.</li>
+        <li>Resolve with a note. The room stays readable but becomes read-only.</li>
+      </ol>
+    </section>
   )
 }
 

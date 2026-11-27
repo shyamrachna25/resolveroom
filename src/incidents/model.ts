@@ -48,6 +48,7 @@ export const LIMITS = {
   descriptionMax: 2000,
   bodyMax: 2000,
   actionTitleMax: 200,
+  displayNameMax: 80,
   /** Outstanding (unused, unexpired) invites per incident. */
   activeInvitesMax: 10,
 } as const
@@ -63,7 +64,7 @@ export interface IncidentData {
   description?: string
   severity: Severity
   status: IncidentStatus
-  /** userBound: stamped with the creating caller's id by the SDK. */
+  /** Set by the server from the verified caller. */
   commanderId: string
   resolutionNote?: string
   resolvedAt?: string
@@ -72,15 +73,17 @@ export interface IncidentData {
 export interface MembershipData {
   /** = incidentId. Column name required by the SDK's team RBAC. */
   teamId: string
-  /** userBound: stamped with the caller who created the row. */
+  /** Set by the server from the verified caller. */
   userId: string
   role: MemberRole
   status: MemberStatus
+  /** Copied server-side from the member's users row at join time. */
+  displayName?: string
 }
 
 export interface TimelineEventData {
   incidentId: string
-  /** userBound. */
+  /** Set by the server from the verified caller. */
   authorId: string
   type: TimelineType
   body?: string

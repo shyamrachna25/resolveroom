@@ -345,3 +345,50 @@ The SDK has no multi-record transactions. A single `tools.*` call is atomic insi
 ### 13.5 Other observations
 - **User roster.** Every signed-in user receives `user.list` containing the id and display name of **every** app user, because of the default `roster: 'public-identity'`. Incident data is not exposed, but the list of names is. Setting `roster: 'read-policy'` would hide it, but `useUserLookup` would then stop resolving co-member names. A fix needs display names stored with memberships (Phase 2 candidate).
 - **Partial-failure recovery** for incident creation, invite redemption and resolution is simulated with injected write faults in unit tests (`recovery after partial failure`). It is **not** tested against the real runtime, because the SDK has no fault-injection hook.
+
+### 13.6 Review: the system writer (2026-11-27, before Phase 2)
+
+**Question:** does writing as `system:resolveroom` rely on an undocumented authorization bypass?
+
+**Answer: no, but it uses an undocumented identity.**
+- **What switches RBAC off:** the `X-App-Action: true` header, read in `handleToolExecute` (`worker.js` ~L2699). It is not the sentinel user id.
+- **The header is documented:** the server-actions reference says actions "run as the app - RBAC checks are bypassed via the `X-App-Action` header".
+- **The scaffold sends the same request:** `createActionTools` in `src/server/action-routes.ts` makes it.
+- **So does the SDK internally:** `resolveAppMembership`, `buildCronContext` and the chat-history helpers all do the same.
+- **The sentinel only changes one thing:** once RBAC is off, `X-User-Id` decides what is stored as `_created_by`. A non-user id also resolves to role `viewer`, which is ignored while RBAC is off.
+
+**What is undocumented:**
+- calling the room's internal `/api/tools/execute` from our own tools, instead of using the `ctx.tools` the SDK passes in;
+- using an id that belongs to no user.
+
+The docs neither promise nor forbid either.
+
+**Can a client impersonate the system identity? No.**
+- The RecordRoom is a Durable Object. Only code inside the worker can call it.
+- `/ws/:roomId` goes through `authenticatedRoomRequest`. That strips every client identity header and sets the id from the verified JWT. The path it forwards is `/ws/<id>`, which the room never dispatches to the tools API.
+- `/api/debug/*` requires `ALLOW_DEBUG_ROUTES=true` (local `.dev.vars` only) and the app-admin role. It reaches only the room's debug handlers.
+- Action handlers ignore `ctx.tools` and take `userId` only from the verified JWT. zod drops unknown params such as `commanderId`, `authorId`, `role` and `displayName`; the spoofing e2e test and the unit tests cover this.
+- JWT subjects are issued by the platform, so no one can hold the id `system:resolveroom`.
+
+**Production:**
+- The room class (`AppRecordRoom` in `worker.ts`) is bundled from our installed SDK, and `deepspace` is pinned at exactly `0.44.2`.
+- Production therefore runs this same code. The risk is an SDK upgrade changing the internal contract, not the platform.
+- The docs do not promise that local and production behave the same.
+
+**Mitigation in place:** e2e test T05 asserts that rows reach clients with `"createdBy":"system:resolveroom"` and never with a member's id. An upgrade that changes this fails the suite before deploy.
+
+**Fallback if the contract changes:** write with `X-User-Id` set to the incident's `commanderId`.
+- It is a real, verified user who can never be removed, so their creator access adds nothing.
+- Writing as `OWNER_USER_ID` would let the app owner read every incident.
+- Using caller-bound `ctx.tools` brings back the §13.1 leak.
+
+**Verdict:** not a deployment blocker. Recorded as a medium-risk dependency on an internal SDK contract.
+
+### 13.7 Phase 2: roster privacy and dashboard refresh
+- **Roster:** `users.roster = 'read-policy'`, so a member's `user.list` contains only their own row (the app admin still gets all).
+  - Co-member names come from `team_members.displayName`. The server copies it from the member's own `users.name` when they create or join an incident; it is never taken from params.
+  - Memberships created before Phase 2 have no `displayName` and show "Unknown member".
+- **Dashboard refresh (workaround for §13.3):**
+  - The dashboard subscribes to the caller's own memberships, which do arrive live.
+  - It then mounts one `useQuery('incidents', { where: { incidentId } })` per membership. A newly joined incident gets a fresh, authorized query without a reload.
+  - Cost: one subscription per incident the user belongs to.

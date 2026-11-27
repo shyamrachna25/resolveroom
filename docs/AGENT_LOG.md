@@ -42,3 +42,22 @@
 | `docs/SDK_DISCOVERY.md` §13, `docs/TEST_LOG.md` | Findings | — |
 
 Developer review: _not yet reported_.
+
+## Phase 2: collaboration UI (Claude Code, 2026-11-27, uncommitted)
+
+| Files changed | Why | Evidence |
+|---|---|---|
+| `src/incidents/components/StatusPanel.tsx` (new) | Commander status change (investigating ↔ mitigated) and resolve with a required note | E2E T08/T10 + concurrent resolve pass |
+| `src/incidents/components/ActionItemsPanel.tsx` (new) | List, create, assign and complete action items, gated by `canAssign` / `canUpdateActionItem` | E2E T05 passes |
+| `src/incidents/components/ConnectionBanner.tsx` (new) | Disconnected / connecting state from `useRecordContext().status` | Observation in T09 |
+| `src/incidents/hooks.ts` | Per-incident dashboard subscriptions, a workaround for SDK §13.3. Room `nameOf` built from membership display names. | Dashboard e2e passes |
+| `src/pages/(app)/home.tsx` | Dashboard rows mount per-membership subscriptions. Sample walkthrough on the empty state. | — |
+| `src/pages/(app)/(protected)/incidents/[incidentId].tsx` | Wire the new panels. Frozen banner test id. Mobile order: timeline, then actions, then members. | — |
+| `src/schemas/incident-schemas.ts`, `src/incidents/model.ts` | `team_members.displayName` column; stale `userBound` comments fixed | SDK lint test clean |
+| `src/schemas/users-schema.ts` | `roster: 'read-policy'` stops leaking every user's name and id | PRIVACY e2e passes; fails with the old setting (negative control) |
+| `src/actions/incidents.ts` | Server copies `displayName` from the caller's own `users` row on create, join and rejoin | Unit, 49/49 |
+| `src/actions/incidents.test.ts` | Display-name tests; exact-shape assertion updated | 49/49 |
+| `tests/incidents.spec.ts` | T04, T05, T08 (UI and concurrent), T09, T10, PRIVACY, `createdBy` contract. Resubscribe probe now asserts the workaround. | 16/16; full suite 27/27 |
+| `docs/SDK_DISCOVERY.md` §13.6–13.7 | System-writer review; roster and refresh notes | — |
+
+Developer review: _not yet reported_.

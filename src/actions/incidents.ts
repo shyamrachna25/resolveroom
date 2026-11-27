@@ -84,6 +84,17 @@ async function appendAudit(tools: RecordTools, event: NewEvent): Promise<boolean
   return false
 }
 
+/**
+ * The caller's public display name, read server-side from their own users row
+ * (never from params). Stored on the membership so co-members can see names
+ * while the app-wide roster stays private.
+ */
+async function displayNameOf(tools: RecordTools, userId: string): Promise<string> {
+  const res = await tools.get<{ name?: unknown } & Record<string, unknown>>('users', userId)
+  const name = res.success && typeof res.data.record.data.name === 'string' ? res.data.record.data.name.trim() : ''
+  return name.slice(0, LIMITS.displayNameMax) || 'Unnamed member'
+}
+
 async function requireActiveMember(tools: RecordTools, incidentId: string, userId: string): Promise<boolean> {
   const m = await getMembership(tools, incidentId, userId)
   return m?.data.status === 'active'
@@ -112,6 +123,7 @@ export const createIncident: Handler = ({ userId, params, tools }) =>
       userId,
       role: 'commander',
       status: 'active',
+      displayName: await displayNameOf(tools, userId),
     })
     if (!isDuplicate(membership)) must(membership, 'create commander membership')
 
@@ -299,7 +311,11 @@ export const redeemInvite: Handler = ({ userId, params, tools }) =>
       if (resumed) return fail('invite_used', INVITE_MESSAGES.invite_used)
       // Previously removed + new invite: re-admit with the invite's role.
       must(
-        await tools.update(COLLECTIONS.members, existing.recordId, { status: 'active', role: invite.data.role }),
+        await tools.update(COLLECTIONS.members, existing.recordId, {
+          status: 'active',
+          role: invite.data.role,
+          displayName: await displayNameOf(tools, userId),
+        }),
         'restore membership',
       )
     } else {
@@ -309,6 +325,7 @@ export const redeemInvite: Handler = ({ userId, params, tools }) =>
         userId,
         role: invite.data.role,
         status: 'active',
+        displayName: await displayNameOf(tools, userId),
       })
       if (!isDuplicate(created)) must(created, 'create membership')
     }

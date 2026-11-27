@@ -66,7 +66,7 @@ describe('create-incident', () => {
     const [incident] = store.rows(COLLECTIONS.incidents)
     expect(incident.data).toMatchObject({ incidentId: id, commanderId: COMMANDER, status: 'investigating' })
     expect(store.rows(COLLECTIONS.members).map((m) => m.data)).toEqual([
-      { teamId: id, userId: COMMANDER, role: 'commander', status: 'active' },
+      { teamId: id, userId: COMMANDER, role: 'commander', status: 'active', displayName: 'Unnamed member' },
     ])
   })
 
@@ -322,5 +322,27 @@ describe('findings', () => {
     ])
     const findings = store.rows(COLLECTIONS.timeline).filter((e) => e.data.type === 'finding')
     expect(findings.map((f) => f.data.body).sort()).toEqual(['dup', 'other'])
+  })
+})
+
+describe('member display names (server-copied, never from params)', () => {
+  const seedUser = (id: string, name: string) =>
+    store.table('users').set(id, { recordId: id, data: { name }, createdBy: id, createdAt: '', updatedAt: '' })
+  const memberRow = (incidentId: string, userId: string) =>
+    store.rows(COLLECTIONS.members).find((r) => r.data.teamId === incidentId && r.data.userId === userId)
+
+  it('copies the name from the users row for the commander and the joining responder', async () => {
+    seedUser(COMMANDER, 'Alex Morgan')
+    seedUser(RESPONDER, 'Jamie Chen')
+    const id = await createIncident()
+    const res = await run('redeem-invite', RESPONDER, { token: await invite(id), displayName: 'Forged Name' })
+    expect(res.success).toBe(true)
+    expect(memberRow(id, COMMANDER)?.data.displayName).toBe('Alex Morgan')
+    expect(memberRow(id, RESPONDER)?.data.displayName).toBe('Jamie Chen')
+  })
+
+  it('falls back to a neutral label when the users row has no name', async () => {
+    const id = await createIncident()
+    expect(memberRow(id, COMMANDER)?.data.displayName).toBe('Unnamed member')
   })
 })

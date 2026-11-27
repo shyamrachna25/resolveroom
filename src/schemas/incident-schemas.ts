@@ -70,6 +70,9 @@ export const teamMembersSchema: CollectionSchema = {
     { name: 'userId', storage: 'text', interpretation: 'plain', required: true, immutable: true },
     { name: 'role', storage: 'text', interpretation: select(MEMBER_ROLES), required: true },
     { name: 'status', storage: 'text', interpretation: select(MEMBER_STATUSES), required: true },
+    // Server-copied from the member's own users row when they join, so co-members
+    // see names without the app-wide user roster (users.roster = 'read-policy').
+    { name: 'displayName', storage: 'text', interpretation: 'plain', maxLength: LIMITS.displayNameMax },
   ],
   uniqueOn: ['teamId', 'userId'],
   teamField: 'teamId',

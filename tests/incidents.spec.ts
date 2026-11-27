@@ -198,31 +198,26 @@ async function userIdOf(_page: Page, incidentId: string, token: string): Promise
   return id
 }
 
-test('SDK hypothesis: does a new member’s open socket receive records.resubscribe?', async ({ users }) => {
+test('dashboard shows a newly joined incident without reload (workaround for missing SDK resubscribe)', async ({ users }) => {
   const [commander, responder] = await users(ACCOUNTS)
   const c = await session(commander.page)
   const title = `Fictional resubscribe probe ${Date.now()}`
   const incidentId = await apiCreateIncident(commander.page, c.token, title)
   const r = await session(responder.page) // responder's dashboard stays open
-  await responder.page.waitForTimeout(1_000)
+  await expect(responder.page.getByRole('heading', { name: 'Incidents' })).toBeVisible({ timeout: 15_000 })
   const before = r.frames.length
 
   // Redeem from a separate request, so the open dashboard socket is a bystander.
   const res = await call(responder.page, r.token, 'redeem-invite', { token: await apiInvite(commander.page, c.token, incidentId) })
   expect(res.success).toBe(true)
-  await responder.page.waitForTimeout(5_000)
+  // Workaround under test: the own-membership row arrives live and mounts a
+  // per-incident subscription, so the open dashboard updates by itself.
+  await expect(responder.page.getByTestId('incident-list')).toContainText(title, { timeout: 15_000 })
 
-  const after = r.frames.slice(before)
-  const gotResubscribe = after.some((f) => f.includes('records.resubscribe'))
-  const listShowsIncident = (await responder.page.getByText(title).count()) > 0
-  test.info().annotations.push({
-    type: 'sdk-observation',
-    description: `resubscribe frame received: ${gotResubscribe}; dashboard shows new incident without reload: ${listShowsIncident}`,
-  })
-  console.log(`[sdk-observation] resubscribe=${gotResubscribe} dashboardUpdated=${listShowsIncident}`)
-  // After a reload the incident must be visible either way.
-  await responder.page.reload()
-  await expect(responder.page.getByText(title)).toBeVisible({ timeout: 15_000 })
+  // The SDK bug itself is still recorded (expected: no resubscribe frame).
+  const gotResubscribe = r.frames.slice(before).some((f) => f.includes('records.resubscribe'))
+  test.info().annotations.push({ type: 'sdk-observation', description: `resubscribe frame received: ${gotResubscribe}` })
+  console.log(`[sdk-observation] resubscribe=${gotResubscribe}`)
 })
 
 test('SECURITY: a removed member has no continued server-side access to incident records', async ({ users }) => {
@@ -325,4 +320,202 @@ test('SECURITY: client-supplied identity fields are ignored (spoofing)', async (
   // The forged outsider never became a member.
   await outsider.page.goto(`/incidents/${incidentId}`)
   await expect(outsider.page.getByTestId('incident-no-access')).toBeVisible({ timeout: 15_000 })
+})
+
+/** Join `incidentId` as the responder via a fresh invite (API). Returns the responder's id. */
+async function apiJoin(commander: Page, cToken: string, responder: Page, rToken: string, incidentId: string) {
+  const res = await call(responder, rToken, 'redeem-invite', { token: await apiInvite(commander, cToken, incidentId) })
+  if (!res.success) throw new Error(res.error)
+  return userIdOf(responder, incidentId, rToken)
+}
+
+test('T04: simultaneous findings from two members are both kept', async ({ users }) => {
+  const [commander, responder] = await users(ACCOUNTS)
+  const c = await session(commander.page)
+  const incidentId = await apiCreateIncident(commander.page, c.token, `Fictional simultaneous incident ${Date.now()}`)
+  const r = await session(responder.page)
+  await apiJoin(commander.page, c.token, responder.page, r.token, incidentId)
+
+  const marker = Date.now()
+  const results = await Promise.all([
+    call(commander.page, c.token, 'add-finding', { incidentId, body: `commander finding ${marker}`, requestId: randomUUID() }),
+    call(responder.page, r.token, 'add-finding', { incidentId, body: `responder finding ${marker}`, requestId: randomUUID() }),
+  ])
+  expect(results.every((x) => x.success)).toBe(true)
+
+  await commander.page.goto(`/incidents/${incidentId}`)
+  await responder.page.goto(`/incidents/${incidentId}`)
+  for (const page of [commander.page, responder.page]) {
+    await expect(page.getByTestId('timeline')).toContainText(`commander finding ${marker}`, { timeout: 15_000 })
+    await expect(page.getByTestId('timeline')).toContainText(`responder finding ${marker}`)
+  }
+})
+
+test('T05: commander assigns an action item; assignee completes it; both see it live', async ({ users }) => {
+  const [commander, responder] = await users(ACCOUNTS)
+  const c = await session(commander.page)
+  const incidentId = await apiCreateIncident(commander.page, c.token, `Fictional action incident ${Date.now()}`)
+  const r = await session(responder.page)
+  const responderId = await apiJoin(commander.page, c.token, responder.page, r.token, incidentId)
+  const commanderId = await userIdOf(commander.page, incidentId, c.token)
+
+  const frames: string[] = []
+  commander.page.on('websocket', (ws) => ws.on('framereceived', (f) => frames.push(String(f.payload))))
+  await commander.page.goto(`/incidents/${incidentId}`)
+  await responder.page.goto(`/incidents/${incidentId}`)
+  await expect(responder.page.getByTestId('my-role')).toHaveText('You are the responder', { timeout: 15_000 })
+
+  // Names come from membership rows, not the (now private) app roster.
+  await expect(commander.page.getByTestId('member-list')).toContainText('Jamie Chen', { timeout: 15_000 })
+  await expect(responder.page.getByTestId('member-list')).toContainText('Alex Morgan')
+
+  const title = `Roll back resolver config (fictional) ${Date.now()}`
+  await commander.page.getByLabel('New action item').fill(title)
+  await commander.page.getByLabel('Assignee', { exact: true }).selectOption({ label: 'Jamie Chen' })
+  await commander.page.getByRole('button', { name: 'Add action item' }).click()
+
+  const rItem = responder.page.getByTestId('action-item').filter({ hasText: title })
+  await expect(rItem).toContainText('Assigned to Jamie Chen', { timeout: 15_000 })
+  await rItem.getByRole('button', { name: `Mark done: ${title}` }).click()
+
+  const cItem = commander.page.getByTestId('action-item').filter({ hasText: title })
+  await expect(cItem.getByTestId('action-item-status')).toHaveText('done', { timeout: 15_000 })
+  await expect(cItem).toContainText('Done by Jamie Chen')
+
+  // A responder still cannot assign work to someone else by direct request.
+  const forged = await call(responder.page, r.token, 'create-action-item', {
+    incidentId, title: 'x', assigneeId: commanderId, requestId: randomUUID(),
+  })
+  expect(forged.success).toBe(false)
+  if (!forged.success) expect(forged.code).toBe('forbidden')
+
+  // Contract check for the system-writer design (see SDK_DISCOVERY §13.6): rows
+  // reach clients with the system identity as creator, never a person.
+  const text = frames.join('\n')
+  expect(text).toContain('"createdBy":"system:resolveroom"')
+  expect(text).not.toContain(`"createdBy":"${responderId}"`)
+})
+
+test('T08/T10: commander resolves in the UI; the room stays readable but frozen', async ({ users }) => {
+  const [commander, responder] = await users(ACCOUNTS)
+  const c = await session(commander.page)
+  const title = `Fictional resolve incident ${Date.now()}`
+  const incidentId = await apiCreateIncident(commander.page, c.token, title)
+  const r = await session(responder.page)
+  await apiJoin(commander.page, c.token, responder.page, r.token, incidentId)
+
+  await commander.page.goto(`/incidents/${incidentId}`)
+  await responder.page.goto(`/incidents/${incidentId}`)
+  await expect(responder.page.getByTestId('my-role')).toHaveText('You are the responder', { timeout: 15_000 })
+  await expect(responder.page.getByTestId('status-panel')).toHaveCount(0) // commander-only control
+
+  await commander.page.getByRole('button', { name: 'Mark mitigated' }).click()
+  await expect(responder.page.getByTestId('incident-status')).toHaveText('mitigated', { timeout: 15_000 })
+
+  const note = `Rolled back resolver config (fictional) ${Date.now()}`
+  await commander.page.getByRole('button', { name: 'Resolve incident' }).click()
+  await commander.page.getByLabel('Resolution note (required)').fill(note)
+  await commander.page.getByRole('button', { name: 'Confirm resolution' }).click()
+
+  for (const page of [commander.page, responder.page]) {
+    await expect(page.getByTestId('incident-status')).toHaveText('resolved', { timeout: 15_000 })
+    await expect(page.getByTestId('frozen-banner')).toContainText(note)
+    await expect(page.getByPlaceholder('What did you find?')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Add action item' })).toHaveCount(0)
+  }
+  await expect(commander.page.getByTestId('status-panel')).toHaveCount(0)
+  await expect(commander.page.getByRole('button', { name: 'Generate invite link' })).toHaveCount(0)
+
+  // Readable after reload.
+  await responder.page.reload()
+  await expect(responder.page.getByTestId('incident-title')).toHaveText(title, { timeout: 15_000 })
+  await expect(responder.page.getByTestId('frozen-banner')).toContainText(note)
+
+  // Frozen on the server, not just hidden.
+  for (const [page, token, name, params] of [
+    [responder.page, r.token, 'add-finding', { incidentId, body: 'late', requestId: randomUUID() }],
+    [commander.page, c.token, 'add-finding', { incidentId, body: 'late', requestId: randomUUID() }],
+    [commander.page, c.token, 'update-status', { incidentId, status: 'investigating' }],
+    [commander.page, c.token, 'create-action-item', { incidentId, title: 'late', requestId: randomUUID() }],
+    [commander.page, c.token, 'create-invite', { incidentId }],
+  ] as const) {
+    const res = await call(page, token, name, params)
+    expect(res.success, name).toBe(false)
+    if (!res.success) expect(res.code, name).toBe('frozen')
+  }
+
+  // A repeated resolution is safe: success, no second event, note unchanged.
+  const again = await call<{ alreadyResolved: boolean }>(commander.page, c.token, 'resolve-incident', { incidentId, resolutionNote: 'second note' })
+  expect(again.success && again.data.alreadyResolved).toBe(true)
+  await expect(commander.page.getByTestId('timeline').getByText('resolved the incident')).toHaveCount(1)
+  await expect(commander.page.getByTestId('frozen-banner')).toContainText(note)
+})
+
+test('T08: concurrent resolve requests produce exactly one resolution', async ({ users }) => {
+  const [commander] = await users(ACCOUNTS)
+  const c = await session(commander.page)
+  const incidentId = await apiCreateIncident(commander.page, c.token, `Fictional race incident ${Date.now()}`)
+  const notes = ['note A (fictional)', 'note B (fictional)', 'note C (fictional)']
+  const results = await Promise.all(
+    notes.map((n) => call<{ alreadyResolved: boolean }>(commander.page, c.token, 'resolve-incident', { incidentId, resolutionNote: n })),
+  )
+  expect(results.every((x) => x.success)).toBe(true)
+  const winners = results.filter((x) => x.success && !x.data.alreadyResolved)
+  expect(winners).toHaveLength(1) // exactly one claim insert can succeed
+
+  await commander.page.goto(`/incidents/${incidentId}`)
+  await expect(commander.page.getByTestId('incident-status')).toHaveText('resolved', { timeout: 15_000 })
+  const resolvedEvents = commander.page.getByTestId('timeline').locator('li', { hasText: 'resolved the incident' })
+  await expect(resolvedEvents).toHaveCount(1)
+  // The stored note is the winning claim's note, whichever request won.
+  const eventText = await resolvedEvents.innerText()
+  const winningNote = notes.find((n) => eventText.includes(n))
+  expect(winningNote).toBeDefined()
+  await expect(commander.page.getByTestId('frozen-banner')).toContainText(winningNote!)
+})
+
+test('T09: invalid input and a network failure give useful errors without losing input', async ({ users }) => {
+  const [commander] = await users(ACCOUNTS)
+  const c = await session(commander.page)
+  for (const params of [
+    { title: '', severity: 'SEV2', requestId: randomUUID() },
+    { title: 'x'.repeat(121), severity: 'SEV2', requestId: randomUUID() },
+    { title: 'ok', severity: 'SEV9', requestId: randomUUID() },
+    { title: 'ok', severity: 'SEV2', requestId: 'not-a-uuid' },
+  ]) {
+    const res = await call(commander.page, c.token, 'create-incident', params)
+    expect(res.success).toBe(false)
+    if (!res.success) expect(res.code).toBe('invalid_input')
+  }
+
+  const incidentId = await apiCreateIncident(commander.page, c.token, `Fictional offline incident ${Date.now()}`)
+  await commander.page.goto(`/incidents/${incidentId}`)
+  await expect(commander.page.getByTestId('my-role')).toHaveText('You are the commander', { timeout: 15_000 })
+
+  const finding = `Typed while offline (fictional) ${Date.now()}`
+  await commander.context.setOffline(true)
+  await commander.page.getByPlaceholder('What did you find?').fill(finding)
+  await commander.page.getByRole('button', { name: 'Post finding' }).click()
+  await expect(commander.page.getByRole('alert')).toContainText('Network error', { timeout: 15_000 })
+  await expect(commander.page.getByPlaceholder('What did you find?')).toHaveValue(finding)
+  const bannerShown = await commander.page.getByTestId('connection-banner').isVisible()
+  test.info().annotations.push({ type: 'observation', description: `connection banner visible while offline: ${bannerShown}` })
+
+  await commander.context.setOffline(false)
+  await commander.page.getByRole('button', { name: 'Post finding' }).click()
+  await expect(commander.page.getByTestId('timeline')).toContainText(finding, { timeout: 15_000 })
+  await expect(commander.page.getByTestId('timeline').getByText(finding)).toHaveCount(1)
+  await expect(commander.page.getByPlaceholder('What did you find?')).toHaveValue('')
+})
+
+test('PRIVACY: the app roster does not reveal other users to someone who shares no incident', async ({ users }) => {
+  const [, , outsider] = await users(ACCOUNTS)
+  const o = await session(outsider.page)
+  await expect(outsider.page.getByRole('heading', { name: 'Incidents' })).toBeVisible({ timeout: 15_000 })
+  await outsider.page.waitForTimeout(3_000)
+  const text = o.frames.join('\n')
+  // Sanity: roster frames do carry names (the caller's own), so the checks below are not vacuous.
+  expect(text, 'own name present in roster').toContain('Taylor Brooks')
+  expect(text).not.toContain('Alex Morgan')
+  expect(text).not.toContain('Jamie Chen')
 })
