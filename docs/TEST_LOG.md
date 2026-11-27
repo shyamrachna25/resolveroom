@@ -9,6 +9,29 @@ Levels:
 
 All runs below were executed by the Claude Code agent. None are reported as performed by the developer.
 
+## Deploy and production smoke test — 2026-11-27
+
+**Deploy:**
+- `git push -u origin main`, then `npx deepspace deploy --json`.
+- Result: `ok: true`, serving and data plane confirmed, release `rel_01M8FE117GZ7Y278ZEZMPAWPHV`.
+- Source `github` (`shyamrachna25/resolveroom`), branch `main`, `dirty: false`, deployed from commit `547cbf5`.
+- **Live URL:** https://resolveroom.app.space
+
+Checks run by the agent, signed out only:
+
+| Check | Result |
+|---|---|
+| `/`, `/home`, `/invite`, `/incidents/<id>` | 200 |
+| `/api/auth/ok` | 200 |
+| `POST /api/actions/create-incident` with no token | **401** `Unauthorized` |
+| `POST /api/actions/add-finding` with a forged bearer token | **401** |
+| `/api/debug/status` | 404 (debug routes off in production) |
+| `POST /api/tools/execute` with `X-App-Action: true` and `X-User-Id: system:resolveroom` | **404**: the record room's tools API is not reachable from outside |
+| Browser: signed-out `/home` | Renders the sign-in prompt; no console errors |
+| Browser: signed-out `/incidents/<id>` | "Sign in to continue"; no incident data |
+
+**T12 with two signed-in accounts on production: not run by the agent.** It would mean entering account credentials on a production site, which the agent does not do. It is left for the developer to run by hand.
+
 ## Phase 3 (mobile, keyboard, README) — 2026-11-27
 
 | Check | Command | Result |

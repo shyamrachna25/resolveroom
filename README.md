@@ -4,7 +4,7 @@
 
 All demo data is fictional.
 
-- **Live URL:** _not deployed yet_
+- **Live URL:** https://resolveroom.app.space
 - **Repository:** https://github.com/shyamrachna25/resolveroom
 
 ## Built with
