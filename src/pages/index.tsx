@@ -18,7 +18,6 @@
 
 import { Link } from 'react-router-dom'
 import { Seo } from '../components/Seo'
-import { APP_NAME } from '../constants'
 import { seo } from '../seo'
 
 export default function Landing() {
@@ -29,20 +28,21 @@ export default function Landing() {
         data-testid="static-landing"
         className="flex min-h-screen flex-col items-center justify-center px-6 text-center"
       >
-        <p className="mb-3 text-sm uppercase tracking-widest text-muted-foreground">{APP_NAME}</p>
-        <h1 className="mb-4 max-w-2xl text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
-          A DeepSpace app with a static front door
-        </h1>
-        <p className="mb-8 max-w-md text-muted-foreground">
-          This landing page ships no auth call and no realtime connection — it's a
-          plain static page. The live app, with sign-in and synced data, lives
-          behind the link below.
+        <h1 className="mb-3 text-4xl font-bold tracking-tight text-foreground sm:text-5xl">ResolveRoom</h1>
+        <p className="mb-4 max-w-2xl text-lg font-medium text-foreground sm:text-xl">
+          Collaborative incident response for engineering teams
         </p>
+        <p className="mb-8 max-w-md text-muted-foreground">
+          From incident to resolution, together. Create an incident, invite responders, and track
+          findings and actions in real time.
+        </p>
+        {/* Plain link, not an auth call: this page must stay static (no auth request, no socket).
+            /home shows the sign-in prompt. */}
         <Link
           to="/home"
-          className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+          className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          Enter the app
+          Sign in to get started
         </Link>
       </div>
     </>
